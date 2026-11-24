@@ -467,6 +467,11 @@ void EXNetwork::teardown() {
 
 bool EXNetwork::sendUDP(const IPAddress &ip, uint16_t port, const uint8_t *data, size_t len) {
   if (!isUp()) return false;
+#ifdef ARDUINO_ARCH_ESP32
+  if (exNetworkUsingEthernet && ip[0] >= 224 && ip[0] <= 239) {
+    return EthernetInterface::sendUDPMulticast(ip, port, data, len);
+  }
+#endif
   if (!udpTx.beginPacket(ip, port)) return false;
   if (udpTx.write(data, len) != len) return false;
 #if defined(ETHERNET_CS_PIN)

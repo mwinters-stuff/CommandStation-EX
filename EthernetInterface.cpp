@@ -96,16 +96,18 @@ bool EthernetInterface::receiveUDPPacket(EXNetworkUdpPacket &packet) {
     if (!listener.port) continue;
     while (listener.udp.parsePacket() > 0) {
       int packetSize = listener.udp.available();
-      if (packetSize <= 2) {
-        listener.udp.flush();
-				continue;
-			 }
+      if (packetSize <= 2) { 
+        listener.udp.flush(); 
+        continue; 
+      }
       int length = listener.udp.read(packet.data, EXNETWORK_UDP_MAX_SIZE);
       packet.remoteIP = listener.udp.remoteIP();
-      if (length < packetSize) {
-				listener.udp.flush();
-				continue;
-		  }
+      if (length < packetSize) { 
+        DIAG(F("Short UDP packet read %d < %d from %s"), length, packetSize,
+             packet.remoteIP.toString().c_str());
+        listener.udp.flush(); 
+        continue; 
+      }
       packet.data[length] = 0;
       packet.localPort = listener.port;
       packet.length = length;
@@ -315,6 +317,18 @@ static bool ethernetLinkLost = false;
 static bool ethernetLinkRestored = false;
 bool EthernetInterface::isUp() {
   return connected;
+}
+
+bool EthernetInterface::sendUDPMulticast(const IPAddress &group, uint16_t port, const uint8_t *data, size_t len) {
+  for (auto &listener : udpListeners) {
+    if (!listener.port || listener.port != port || listener.group != group) continue;
+    // Keep the W5500 socket's multicast destination and MAC paired.
+    return listener.udp.beginPacket(group, port)
+      && listener.udp.write(data, len) == len
+      && listener.udp.endPacket();
+  }
+  DIAG(F("Ethernet: no multicast socket for %s:%d"), group.toString().c_str(), port);
+  return false;
 }
 
 bool EthernetInterface::setup()
